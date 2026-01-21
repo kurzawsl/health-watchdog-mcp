@@ -1,0 +1,13 @@
+{
+  "name": "health-watchdog-mcp",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "description": "MCP server for continuous health monitoring - enables 24/7 autonomous operation",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.18.2"
+  }
+}
