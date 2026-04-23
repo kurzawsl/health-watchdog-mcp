@@ -1,6 +1,16 @@
 # health-watchdog-mcp
 
+[![CI](https://github.com/kurzawsl/health-watchdog-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/kurzawsl/health-watchdog-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
 An MCP server that monitors system health by shelling out to standard Unix tools (`ps`, `df`, `pgrep`, `docker`, `curl`) and exposing the results as structured tools. Useful for giving Claude Code real-time visibility into CPU, memory, disk, process counts, Docker containers, and network reachability.
+
+## Prerequisites
+
+- Node.js 18+ (20+ recommended)
+- npm 8+
+- Standard Unix tools: `ps`, `df`, `pgrep` (available on macOS and Linux by default)
+- Optional: `docker` (for `check_docker`), `curl` (for `check_network`)
 
 ## Installation
 
@@ -40,10 +50,32 @@ Register the server in your Claude Code MCP config (`~/.claude.json`):
 | `kill_process` | Kill a process by PID or name pattern |
 | `cleanup_resources` | Remove temp files, npm cache, Chrome cache, or MCP logs (dry-run by default) |
 | `get_process_tree` | Display the Claude/MCP/Node process tree |
-| `monitor_start` | Show how to start continuous background monitoring |
+| `monitor_start` | Show instructions for starting continuous background monitoring |
 | `get_health_history` | Tail the health log written by background monitoring |
 
 Default alert thresholds: CPU > 80%, memory > 85%, disk > 90%, Chrome processes > 5.
+
+### Example: check system resources
+
+Request:
+```json
+{
+  "tool": "check_system_resources",
+  "arguments": {}
+}
+```
+
+Response:
+```json
+{
+  "cpu": { "usage": 34.2, "alert": false },
+  "memory": { "used": 11.4, "total": 16.0, "usagePercent": 71.3, "alert": false },
+  "disk": [
+    { "mount": "/", "used": "142G", "available": "58G", "usagePercent": 71, "alert": false }
+  ],
+  "summary": "All systems healthy"
+}
+```
 
 ## Development
 
