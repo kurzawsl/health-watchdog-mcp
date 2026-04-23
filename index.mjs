@@ -3,7 +3,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -18,6 +18,18 @@ import {
 } from './lib/parsers.js';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
+
+// Surface process-level errors so they land in Claude Code logs instead of silently
+// killing the stdio transport.
+process.on('uncaughtException', (err) => {
+  console.error(JSON.stringify({ type: 'uncaughtException', error: err?.stack || String(err), ts: new Date().toISOString() }));
+  process.exit(1);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error(JSON.stringify({ type: 'unhandledRejection', reason: reason instanceof Error ? reason.stack : String(reason), ts: new Date().toISOString() }));
+  process.exit(1);
+});
 
 class HealthWatchdogServer {
   constructor() {
@@ -421,15 +433,40 @@ class HealthWatchdogServer {
     const results = [];
 
     for (const url of urls) {
+      // Validate URL: must parse and use http or https scheme
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(url);
+      } catch {
+        results.push({ url, success: false, latency: 0, statusCode: 'INVALID_URL' });
+        continue;
+      }
+      if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+        results.push({ url, success: false, latency: 0, statusCode: 'INVALID_SCHEME' });
+        continue;
+      }
+
       const start = Date.now();
-      const result = await this.runCommand(`curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 "${url}"`);
+      let stdout = '';
+      let success = false;
+      try {
+        const res = await execFileAsync('curl', [
+          '-s', '-o', '/dev/null', '-w', '%{http_code}',
+          '--connect-timeout', '5', url
+        ], { maxBuffer: 10 * 1024 * 1024 });
+        stdout = res.stdout || '';
+        success = true;
+      } catch (err) {
+        stdout = (err.stdout || '').trim();
+        success = false;
+      }
       const latency = Date.now() - start;
 
       results.push({
         url,
-        success: result.success && result.stdout.trim() === '200',
+        success: success && stdout.trim() === '200',
         latency,
-        statusCode: result.stdout.trim()
+        statusCode: stdout.trim()
       });
     }
 
@@ -450,18 +487,42 @@ class HealthWatchdogServer {
   }
 
   async killProcess({ pid, pattern, force = false }) {
+    // Whitelist of allowed signal values (numeric forms used by pkill/kill)
+    const ALLOWED_SIGNALS = new Set(['-9', '-15', '-1', '-2', '-10', '-12',
+      'TERM', 'KILL', 'HUP', 'INT', 'USR1', 'USR2',
+      'SIGTERM', 'SIGKILL', 'SIGHUP', 'SIGINT', 'SIGUSR1', 'SIGUSR2']);
+
     const signal = force ? '-9' : '-15';
-    let cmd;
+    if (!ALLOWED_SIGNALS.has(signal)) {
+      throw new Error(`Invalid signal: ${signal}`);
+    }
+
+    let result;
 
     if (pid) {
-      cmd = `kill ${signal} ${pid}`;
+      // pid is coerced to number by the schema; pass as string arg — no shell
+      const pidNum = Number(pid);
+      if (!Number.isInteger(pidNum) || pidNum <= 0) {
+        throw new Error(`Invalid PID: ${pid}`);
+      }
+      try {
+        await execFileAsync('kill', [signal, String(pidNum)], { maxBuffer: 1024 * 1024 });
+        result = { success: true, stderr: '' };
+      } catch (err) {
+        result = { success: false, stderr: err.stderr || err.message };
+      }
     } else if (pattern) {
-      cmd = `pkill ${signal} -f "${pattern}"`;
+      // Pass pattern as a literal argument — no shell interpolation possible
+      try {
+        await execFileAsync('pkill', [signal, '-f', pattern], { maxBuffer: 1024 * 1024 });
+        result = { success: true, stderr: '' };
+      } catch (err) {
+        // pkill exits 1 when no process matched — treat as non-fatal
+        result = { success: err.code === 1 ? true : false, stderr: err.stderr || err.message };
+      }
     } else {
       throw new Error('Either pid or pattern is required');
     }
-
-    const result = await this.runCommand(cmd);
 
     let output = '## Kill Process\n\n';
     output += result.success ? '✅ Process(es) terminated\n' : `❌ Failed: ${result.stderr}\n`;
@@ -533,12 +594,27 @@ class HealthWatchdogServer {
   }
 
   async getHealthHistory({ lines = 50 }) {
+    // Coerce to integer and clamp to [1, 10000] to prevent injection via the lines arg
+    const safeLines = Math.min(10000, Math.max(1, Math.trunc(Number(lines)) || 50));
+
     const log = path.join(os.homedir(), '.claude', 'health-watchdog.log');
-    const result = await this.runCommand(`tail -${lines} "${log}" 2>/dev/null`);
+
+    let stdout = '';
+    let success = false;
+    try {
+      const res = await execFileAsync('tail', ['-n', String(safeLines), log],
+        { maxBuffer: 10 * 1024 * 1024 });
+      stdout = res.stdout || '';
+      success = true;
+    } catch (err) {
+      // tail exits non-zero when the file doesn't exist — not a hard error
+      stdout = err.stdout || '';
+      success = false;
+    }
 
     let output = '## Health History\n\n';
-    if (result.success && result.stdout) {
-      output += '```\n' + result.stdout + '```';
+    if (success && stdout) {
+      output += '```\n' + stdout + '```';
     } else {
       output += 'No health history found. Start monitoring first.';
     }
