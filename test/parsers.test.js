@@ -73,8 +73,8 @@ test('parseDfOutput: high-usage row has pct=95', () => {
 
 const psAuxSample = `USER       PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
 root         1  0.0  0.1 168836 11288 ?        Ss   Apr20   0:02 /sbin/init
-lukasz    1234  2.5  1.3 956324 106400 ?       Sl   10:05   0:12 node /home/lukasz/.claude/mcp-servers/health-watchdog-mcp/index.mjs
-lukasz    5678 15.0  4.2 1234567 345678 ?      Sl   10:10   1:23 /usr/bin/google-chrome --no-sandbox
+user      1234  2.5  1.3 956324 106400 ?       Sl   10:05   0:12 node /home/user/.claude/mcp-servers/health-watchdog-mcp/index.mjs
+user      5678 15.0  4.2 1234567 345678 ?      Sl   10:10   1:23 /usr/bin/google-chrome --no-sandbox
 `;
 
 test('parsePsAuxOutput: parses correct number of rows', () => {
@@ -86,7 +86,7 @@ test('parsePsAuxOutput: node process row parsed correctly', () => {
   const rows = parsePsAuxOutput(psAuxSample);
   const nodeRow = rows.find(r => r.pid === 1234);
   assert.ok(nodeRow, 'node row should be found');
-  assert.equal(nodeRow.user, 'lukasz');
+  assert.equal(nodeRow.user, 'user');
   assert.equal(nodeRow.cpu, 2.5);
   assert.equal(nodeRow.mem, 1.3);
   assert.ok(nodeRow.cmd.includes('health-watchdog-mcp'), 'cmd should include mcp server name');
@@ -109,9 +109,9 @@ test('countProcessLines: returns 0 for empty string', () => {
 // extractMcpServerNames
 // ---------------------------------------------------------------------------
 
-const mcpPsOutput = `lukasz 1234 0.0 node /home/lukasz/.claude/mcp-servers/health-watchdog-mcp/index.mjs
-lukasz 5678 0.0 node /home/lukasz/.claude/mcp-servers/atlas-mcp/index.js
-lukasz 9999 0.0 node /home/lukasz/.claude/mcp-servers/health-watchdog-mcp/index.mjs
+const mcpPsOutput = `user 1234 0.0 node /home/user/.claude/mcp-servers/health-watchdog-mcp/index.mjs
+user 5678 0.0 node /home/user/.claude/mcp-servers/atlas-mcp/index.js
+user 9999 0.0 node /home/user/.claude/mcp-servers/health-watchdog-mcp/index.mjs
 `;
 
 test('extractMcpServerNames: extracts unique server names', () => {
