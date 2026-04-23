@@ -8,18 +8,16 @@ import { promisify } from 'util';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import {
+  THRESHOLDS,
+  parsePercentage,
+  parsePsAuxOutput,
+  countProcessLines,
+  extractMcpServerNames,
+  parsePgrepOutput,
+} from './lib/parsers.js';
 
 const execAsync = promisify(exec);
-
-// Health thresholds
-const THRESHOLDS = {
-  cpu: 80,          // CPU usage percentage
-  memory: 85,       // Memory usage percentage
-  disk: 90,         // Disk usage percentage
-  chromeProcesses: 5, // Max Chrome processes
-  nodeProcesses: 10,  // Max Node processes
-  zombieAge: 300000   // Process age in ms before considered zombie (5 min)
-};
 
 class HealthWatchdogServer {
   constructor() {
@@ -293,9 +291,9 @@ class HealthWatchdogServer {
     const disk = await this.runCommand("df -h / | tail -1 | awk '{print $5}' | tr -d '%'");
 
     return {
-      cpu: parseFloat(cpu.stdout) || 0,
-      memory: parseFloat(memory.stdout) || 0,
-      disk: parseFloat(disk.stdout) || 0
+      cpu: parsePercentage(cpu.stdout),
+      memory: parsePercentage(memory.stdout),
+      disk: parsePercentage(disk.stdout),
     };
   }
 
@@ -324,7 +322,7 @@ class HealthWatchdogServer {
     if (result.stdout) {
       output += '```\n' + result.stdout + '```\n\n';
 
-      const count = result.stdout.split('\n').filter(l => l.trim()).length;
+      const count = countProcessLines(result.stdout);
       output += `**Total:** ${count} processes\n`;
 
       if (killZombies && count > THRESHOLDS.chromeProcesses) {
@@ -345,17 +343,11 @@ class HealthWatchdogServer {
 
   async getNodeProcessCount() {
     const result = await this.runCommand("pgrep -l node 2>/dev/null");
-    const processes = result.stdout.split('\n').filter(l => l.trim());
+    const processes = parsePgrepOutput(result.stdout);
 
     // Check for MCP servers
     const mcpCheck = await this.runCommand("ps aux | grep 'mcp' | grep node | grep -v grep");
-    const mcpServers = mcpCheck.stdout.split('\n')
-      .filter(l => l.trim())
-      .map(l => {
-        const match = l.match(/mcp-servers\/([^/]+)/);
-        return match ? match[1] : null;
-      })
-      .filter(Boolean);
+    const mcpServers = extractMcpServerNames(mcpCheck.stdout);
 
     return {
       count: processes.length,

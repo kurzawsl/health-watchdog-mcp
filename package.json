@@ -4,7 +4,8 @@
   "type": "module",
   "main": "index.mjs",
   "scripts": {
-    "start": "node index.mjs"
+    "start": "node index.mjs",
+    "test": "node --test test/*.test.js"
   },
   "description": "MCP server for continuous health monitoring - enables 24/7 autonomous operation",
   "dependencies": {
