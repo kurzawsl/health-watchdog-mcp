@@ -3,11 +3,30 @@
   "version": "1.0.0",
   "type": "module",
   "main": "index.mjs",
+  "description": "MCP server that monitors system health — CPU, memory, disk, Chrome/Node processes, Docker, and network — via shell commands.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "claude",
+    "claude-code",
+    "system-monitor",
+    "health-check",
+    "devops"
+  ],
+  "author": "Lukasz Kurzawski (https://github.com/kurzawsl)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kurzawsl/health-watchdog-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kurzawsl/health-watchdog-mcp/issues"
+  },
+  "homepage": "https://github.com/kurzawsl/health-watchdog-mcp#readme",
   "scripts": {
     "start": "node index.mjs",
     "test": "node --test test/*.test.js"
   },
-  "description": "MCP server for continuous health monitoring - enables 24/7 autonomous operation",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.18.2"
   }
