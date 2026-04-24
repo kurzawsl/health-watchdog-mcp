@@ -5,6 +5,7 @@
 
 An MCP server that monitors system health by shelling out to standard Unix tools (`ps`, `df`, `pgrep`, `docker`, `curl`) and exposing the results as structured tools. Useful for giving Claude Code real-time visibility into CPU, memory, disk, process counts, Docker containers, and network reachability.
 
+<!-- sections below -->
 ## Prerequisites
 
 - Node.js 18+ (20+ recommended)
